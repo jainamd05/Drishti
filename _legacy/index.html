@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+  <meta name="theme-color" content="#101b2d" />
+  <meta name="description" content="Drishti — a voice-first personal environment." />
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="stylesheet" href="styles.css" />
+  <title>Drishti</title>
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar" aria-label="Main navigation">
+      <a class="brand" href="#home" aria-label="Drishti home"><span class="brand-mark">द</span><span><b>Drishti</b><small>Your day, in view</small></span></a>
+      <nav id="nav"></nav>
+      <div class="sidebar-bottom"><button class="profile" data-screen="settings"><span class="avatar">A</span><span><b id="profile-name">Ananya</b><small>Personal space</small></span><span class="chevron">›</span></button></div>
+    </aside>
+    <main class="main">
+      <header class="topbar"><button id="menu-toggle" class="icon-button mobile-only" aria-label="Open menu">☰</button><div><span class="eyebrow" id="today-label"></span><h1 id="page-title">Good morning, Ananya</h1></div><button class="icon-button theme-toggle" id="theme-toggle" aria-label="Toggle theme">◐</button></header>
+      <section id="view" aria-live="polite"></section>
+    </main>
+  </div>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  <div id="voice-panel" class="voice-panel" hidden>
+    <div class="voice-status"><span class="live-dot"></span><div><b id="voice-state">Listening</b><small id="voice-transcript">Speak naturally. Your screen stays available.</small></div></div>
+    <div class="voice-actions"><button id="voice-mute" class="voice-control" aria-label="Mute microphone">◉</button><button id="voice-close" class="voice-control stop" aria-label="Stop voice session">■</button></div>
+  </div>
+  <button id="voice-fab" class="voice-fab" aria-label="Start voice conversation"><span class="mic-icon">🎙</span><span class="fab-label">Talk to Drishti</span></button>
+  <dialog id="modal"><form method="dialog" id="modal-form"><div class="modal-head"><div><span class="eyebrow" id="modal-eyebrow">DRISHTI</span><h2 id="modal-title"></h2></div><button class="icon-button" value="cancel" aria-label="Close">×</button></div><div id="modal-content"></div><div class="modal-actions" id="modal-actions"></div></form></dialog>
+  <script src="app.js" defer></script>
+</body>
+</html>

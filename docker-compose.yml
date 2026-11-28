@@ -1,0 +1,12 @@
+services:
+  drishti:
+    build: .
+    ports:
+      - "8000:8000"
+    env_file:
+      - .env
+    volumes:
+      - drishti-data:/data
+    restart: unless-stopped
+volumes:
+  drishti-data:
