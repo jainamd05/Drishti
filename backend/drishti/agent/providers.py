@@ -203,7 +203,9 @@ class GeminiProvider(Provider):
 
     def __init__(self) -> None:
         from google import genai
-        self.client = genai.Client(api_key=os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY"))
+        # Function calling only exists on v1beta; some SDK releases default to v1.
+        self.client = genai.Client(api_key=os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY"),
+                                   http_options=genai.types.HttpOptions(api_version="v1beta"))
 
     def session(self, system: str, tools: list[dict[str, Any]]) -> Session:
         return GeminiSession(self, system, tools)
