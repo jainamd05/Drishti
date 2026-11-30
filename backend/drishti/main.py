@@ -156,6 +156,23 @@ def create_app(db: Database | None = None, *, run_scheduler: bool | None = None,
     def tools() -> list:
         return registry.catalog()
 
+    # ---- TTS (gTTS — works for hi/mr/gu/en, no API key needed) ---------------
+    @app.get("/api/tts")
+    def tts_endpoint(text: str, lang: str = "hi"):
+        try:
+            from gtts import gTTS
+            import io
+            lang_map = {"hi": "hi", "mr": "mr", "gu": "gu", "en": "en"}
+            gtts_lang = lang_map.get(lang, "hi")
+            buf = io.BytesIO()
+            gTTS(text=text, lang=gtts_lang, slow=False).write_to_fp(buf)
+            buf.seek(0)
+            from fastapi.responses import StreamingResponse
+            return StreamingResponse(buf, media_type="audio/mpeg",
+                                     headers={"Cache-Control": "no-cache"})
+        except Exception as e:
+            raise HTTPException(status_code=500, detail=str(e))
+
     @app.get("/api/history")
     def history(limit: int = 100) -> list:
         return database.query("SELECT operation_id, tool, source, status, risk, summary, error, created_at, completed_at, "
