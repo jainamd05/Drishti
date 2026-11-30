@@ -3,6 +3,7 @@ connected WebSocket, so the screen updates the moment an action completes."""
 from __future__ import annotations
 
 import asyncio
+from contextvars import ContextVar
 from typing import Any
 
 
@@ -44,4 +45,23 @@ class EventHub:
             self.loop.call_soon_threadsafe(put)
 
 
-hub = EventHub()
+class _CurrentHub:
+    """Forwards to the event hub of the device being served.
+
+    In multi-device mode (see tenants.py) every device has its own EventHub, selected through a
+    context variable that is set per request, per WebSocket and per scheduler task, so events
+    never reach another device's screen. The value is read in the *calling* thread, before
+    publish() hands off to the event loop. Without a device context (single-user mode and the
+    tests) this is the one shared hub, exactly as before.
+    """
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(current_hub.get(), name)
+
+    def __setattr__(self, name: str, value: Any) -> None:
+        setattr(current_hub.get(), name, value)
+
+
+_default_hub = EventHub()
+current_hub: ContextVar[EventHub] = ContextVar("drishti_hub", default=_default_hub)
+hub = _CurrentHub()

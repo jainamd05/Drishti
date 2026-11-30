@@ -1,9 +1,24 @@
+import 'dart:convert';
+import 'dart:math';
+
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'models.dart';
 import 'api_service.dart';
 import 'services/alarms.dart';
 import 'services/device.dart';
+
+/// Server used when none has been entered. Override at build time with
+/// --dart-define=DRISHTI_SERVER=https://... ; an empty value brings back the Setup screen.
+const defaultServerUrl = String.fromEnvironment('DRISHTI_SERVER', defaultValue: 'https://drishti-voice.fly.dev');
+
+/// A long random key, generated once per install. A multi-device server uses it as this phone's
+/// private device ID, so every phone gets its own data without signing in.
+String _newDeviceKey() {
+  final rnd = Random.secure();
+  final bytes = List<int>.generate(24, (_) => rnd.nextInt(256));
+  return 'app-${base64Url.encode(bytes).replaceAll('=', '')}';
+}
 
 class AppState extends ChangeNotifier {
   String serverUrl = '';
@@ -25,6 +40,14 @@ class AppState extends ChangeNotifier {
     final prefs = await SharedPreferences.getInstance();
     serverUrl = prefs.getString('serverUrl') ?? '';
     accessKey = prefs.getString('accessKey') ?? '';
+    if (serverUrl.isEmpty && defaultServerUrl.isNotEmpty) {
+      serverUrl = defaultServerUrl;
+      await prefs.setString('serverUrl', serverUrl);
+    }
+    if (accessKey.isEmpty) {
+      accessKey = _newDeviceKey();
+      await prefs.setString('accessKey', accessKey);
+    }
     userName = prefs.getString('userName') ?? '';
     language = prefs.getString('language') ?? 'en';
     bigText = prefs.getBool('bigText') ?? false;
