@@ -48,6 +48,20 @@ class ApiService {
 
   Future<void> cancel(String operationId) => _post('/api/actions/$operationId/cancel', {});
 
+  /// WebSocket address of a live speech-to-speech conversation.
+  Uri liveUrl({String? conversationId}) {
+    final base = Uri.parse(baseUrl);
+    final query = {
+      if (accessKey.isNotEmpty) 'key': accessKey,
+      if (conversationId != null) 'conversation_id': conversationId,
+    };
+    return base.replace(
+      scheme: base.scheme == 'https' ? 'wss' : 'ws',
+      path: '${base.path}/live',
+      queryParameters: query.isEmpty ? null : query,
+    );
+  }
+
   String ttsUrl(String text, String language) => Uri.parse('$baseUrl/api/tts').replace(queryParameters: {
     'text': text,
     'lang': language,

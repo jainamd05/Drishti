@@ -6,6 +6,7 @@ import 'package:flutter_tts/flutter_tts.dart';
 import 'package:speech_to_text/speech_to_text.dart';
 import 'app_state.dart';
 import 'services/device.dart';
+import 'services/live_voice.dart';
 
 class PendingAction {
   final String id;
@@ -13,7 +14,8 @@ class PendingAction {
   PendingAction(this.id, this.summary);
 }
 
-/// One conversation: listen → ask the server → act → speak → listen again.
+/// One conversation. A live speech-to-speech session is used when the server offers it;
+/// otherwise: listen → ask the server → act → speak → listen again.
 class VoiceController extends ChangeNotifier {
   final AppState app;
   VoiceController(this.app) {
@@ -39,17 +41,176 @@ class VoiceController extends ChangeNotifier {
   String? _conversationId;
   int _speech = 0; // bumps whenever speech is interrupted
 
+  LiveSession? _live;
+  bool connecting = false;
+  int _attempt = 0; // bumps whenever a live session is opened or abandoned
+  String? _queued; // typed or tapped while the live session was still connecting
+  DateTime? _turnEndedAt; // null while a turn is in progress
+  bool _newTurn = false;
+
+  bool get isLive => _live != null;
+
   Future<void> open() async {
     active = true;
     transcript = '';
     reply = '';
     links = [];
+    _queued = null;
     notifyListeners();
-    await startListening();
+    await startConversation();
   }
+
+  /// Opens a live session, falling back to the phone's own speech recognition.
+  Future<void> startConversation() async {
+    final api = app.api;
+    if (api == null || connecting || _live != null) return;
+    await _stt.cancel();
+    await _stopSpeaking();
+    _submitted = true;
+    listening = false;
+    thinking = false;
+    connecting = true;
+    reply = '';
+    transcript = '';
+    notifyListeners();
+
+    final attempt = ++_attempt;
+    late final LiveSession session;
+    session = LiveSession(audio: DeviceLiveAudio(), onEvent: (event) {
+      if (attempt == _attempt) _onLive(session, event);
+    });
+    _pendingLive = session;
+    try {
+      await session.start(api.liveUrl(conversationId: _conversationId));
+    } on LiveUnavailable {
+      if (attempt != _attempt) return;
+      _pendingLive = null;
+      connecting = false;
+      final queued = _queued;
+      _queued = null;
+      notifyListeners();
+      if (!active) return;
+      queued != null ? await _sendTurn(queued) : await startListening();
+      return;
+    }
+    if (attempt != _attempt || !active) {
+      await session.close();
+      return;
+    }
+    _pendingLive = null;
+    _live = session;
+    connecting = false;
+    listening = true;
+    _newTurn = false;
+    HapticFeedback.mediumImpact();
+    final queued = _queued;
+    _queued = null;
+    if (queued != null) _sendLive(queued);
+    notifyListeners();
+  }
+
+  LiveSession? _pendingLive;
+
+  Future<void> _endLive() async {
+    _attempt++;
+    final sessions = [_live, _pendingLive];
+    if (_live != null || connecting) {
+      listening = false;
+      thinking = false;
+      speaking = false;
+      connecting = false;
+    }
+    _live = null;
+    _pendingLive = null;
+    for (final s in sessions) {
+      await s?.close();
+    }
+  }
+
+  /// The app went to the background: nothing may keep listening.
+  Future<void> pause() async {
+    await _endLive();
+    _submitted = true;
+    listening = false;
+    await _stt.cancel();
+    notifyListeners();
+  }
+
+  void _sendLive(String text) {
+    transcript = text;
+    reply = '';
+    links = [];
+    thinking = true;
+    listening = false;
+    _newTurn = false;
+    _turnEndedAt = null;
+    _live!.sendText(text);
+  }
+
+  void _onLive(LiveSession session, Map<String, dynamic> event) {
+    switch (event['type']) {
+      case 'ready':
+        _conversationId = event['conversation_id']?.toString() ?? _conversationId;
+      case 'transcript':
+        // The last words of what the user said can arrive just after the turn ends.
+        final late = _turnEndedAt != null &&
+            DateTime.now().difference(_turnEndedAt!) < const Duration(milliseconds: 1500);
+        if (_newTurn && !(late && event['role'] == 'user')) {
+          transcript = '';
+          reply = '';
+          links = [];
+          _newTurn = false;
+          _turnEndedAt = null;
+        }
+        if (event['role'] == 'user') {
+          transcript += event['text'].toString();
+        } else {
+          reply += event['text'].toString();
+          thinking = false;
+        }
+      case 'state':
+        thinking = true;
+        listening = false;
+      case 'action':
+        links = [...links, ..._urlActions(event['client_actions'])];
+        unawaited(app.refresh());
+      case 'pending':
+        pending = _pendingFrom(event['pending']);
+      case 'speaking':
+        speaking = event['value'] == true;
+        if (speaking) thinking = false;
+        listening = !speaking && !thinking;
+      case 'turn_complete':
+        _newTurn = true;
+        _turnEndedAt = DateTime.now();
+      case 'turn_done':
+        thinking = false;
+        listening = true;
+        if (links.isNotEmpty) unawaited(openLink(links.first['url'].toString()));
+      case 'closed':
+        _live = null;
+        listening = false;
+        thinking = false;
+        speaking = false;
+        if (event['error'] != null) reply = event['error'].toString();
+    }
+    notifyListeners();
+  }
+
+  List<Map<String, dynamic>> _urlActions(Object? clientActions) => [
+    for (final a in (clientActions as List? ?? []))
+      if (a is Map && a['type'] == 'open_url') Map<String, dynamic>.from(a),
+  ];
+
+  List<PendingAction> _pendingFrom(Object? list) => [
+    for (final p in (list as List? ?? []))
+      PendingAction(p['operation_id'].toString(), p['summary'].toString()),
+  ];
 
   Future<void> close() async {
     active = false;
+    _queued = null;
+    await _endLive();
     _submitted = true;
     listening = false;
     await _stt.cancel();
@@ -57,7 +218,24 @@ class VoiceController extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> toggleMic() => listening ? _finishListening() : startListening();
+  /// The big orb: stops a reply, switches the microphone off, or starts talking again.
+  Future<void> toggleMic() async {
+    final live = _live;
+    if (live != null) {
+      if (live.speaking) {
+        await live.interrupt();
+      } else {
+        await _endLive();
+      }
+      notifyListeners();
+    } else if (connecting) {
+      return;
+    } else if (listening) {
+      await _finishListening();
+    } else {
+      await startConversation();
+    }
+  }
 
   void setAutoListen(bool value) {
     autoListen = value;
@@ -114,10 +292,25 @@ class VoiceController extends ChangeNotifier {
     listening = false;
     notifyListeners();
     await _stt.stop();
-    if (transcript.trim().isNotEmpty) await send(transcript);
+    if (transcript.trim().isNotEmpty) await _sendTurn(transcript);
   }
 
+  /// A typed or tapped request. It goes through the live session, opening one if needed.
   Future<void> send(String text) async {
+    if (text.trim().isEmpty) return;
+    if (_live != null) {
+      _sendLive(text.trim());
+      notifyListeners();
+    } else if (connecting) {
+      _queued = text.trim();
+    } else {
+      _queued = text.trim();
+      await startConversation();
+    }
+  }
+
+  /// One request and reply over HTTP, used when live voice is unavailable.
+  Future<void> _sendTurn(String text) async {
     final api = app.api;
     if (api == null || thinking || text.trim().isEmpty) return;
     _submitted = true;
@@ -135,10 +328,7 @@ class VoiceController extends ChangeNotifier {
       reply = (r['text'] ?? '').toString();
       final error = r['error']?.toString();
       if (reply.isEmpty) reply = error ?? 'Koi jawab nahi mila.';
-      pending = [
-        for (final p in (r['pending'] as List? ?? []))
-          PendingAction(p['operation_id'].toString(), p['summary'].toString()),
-      ];
+      pending = _pendingFrom(r['pending']);
       thinking = false;
       notifyListeners();
       unawaited(app.refresh());
@@ -177,7 +367,9 @@ class VoiceController extends ChangeNotifier {
   }
 
   Future<void> openLink(String url) async {
+    await _endLive(); // the microphone is released before another app opens
     await _stopSpeaking();
+    notifyListeners();
     if (!await Device.openUrl(url)) {
       reply = 'Yeh kholne ke liye phone me koi app nahi mila.';
       notifyListeners();
@@ -186,10 +378,7 @@ class VoiceController extends ChangeNotifier {
 
   Future<void> _respond(Object? clientActions, String language,
       {required bool listenAgain, bool speakIt = true}) async {
-    links = [
-      for (final a in (clientActions as List? ?? []))
-        if (a is Map && a['type'] == 'open_url') Map<String, dynamic>.from(a),
-    ];
+    links = _urlActions(clientActions);
     notifyListeners();
     final turn = _speech;
     if (speakIt && active) await _speak(reply, language);

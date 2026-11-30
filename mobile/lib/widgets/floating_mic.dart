@@ -35,6 +35,7 @@ class _AssistantOverlayState extends State<AssistantOverlay> with WidgetsBinding
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.paused) context.read<VoiceController>().pause();
     if (state == AppLifecycleState.resumed) {
       context.read<AppState>().refresh();
       _checkVoiceRequest();
@@ -131,13 +132,15 @@ class _VoiceSheetState extends State<VoiceSheet> {
     final contacts = context.watch<AppState>().data.contacts.where((c) => c.phone != null).take(8).toList();
     final media = MediaQuery.of(context);
 
-    final status = voice.listening
-        ? 'सुन रहा हूं...'
-        : voice.thinking
-            ? 'सोच रहा हूं...'
-            : voice.speaking
-                ? 'बोल रहा हूं...'
-                : 'गोले को दबाएं और बोलें';
+    final status = voice.connecting
+        ? 'जुड़ रहा हूं...'
+        : voice.listening
+            ? 'सुन रहा हूं...'
+            : voice.thinking
+                ? 'सोच रहा हूं...'
+                : voice.speaking
+                    ? (voice.isLive ? 'बोल रहा हूं... रोकने के लिए गोला दबाएं' : 'बोल रहा हूं...')
+                    : 'गोले को दबाएं और बोलें';
 
     return Container(
       constraints: BoxConstraints(maxHeight: media.size.height * 0.85),
@@ -159,7 +162,7 @@ class _VoiceSheetState extends State<VoiceSheet> {
             const SizedBox(height: 12),
             GestureDetector(
               onTap: voice.toggleMic,
-              child: Orb(size: 130, listening: voice.listening, busy: voice.thinking),
+              child: Orb(size: 130, listening: voice.listening, busy: voice.thinking || voice.connecting),
             ),
             Text(status, style: const TextStyle(color: AppColors.textSecondary)),
             if (voice.transcript.isNotEmpty) _Bubble(text: voice.transcript, isUser: true),
@@ -218,7 +221,8 @@ class _VoiceSheetState extends State<VoiceSheet> {
               const SizedBox(width: 8),
               IconButton.filled(onPressed: () => _submit(voice), icon: const Icon(Icons.send)),
             ]),
-            SwitchListTile(
+            // A live session keeps listening by itself.
+            if (!voice.isLive) SwitchListTile(
               contentPadding: EdgeInsets.zero,
               dense: true,
               title: const Text('जवाब के बाद फिर सुनो', style: TextStyle(color: AppColors.textSecondary)),

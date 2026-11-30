@@ -37,6 +37,11 @@ class Settings:
     # Voice needs quick answers, so the agent runs at low effort by default.
     anthropic_effort: str = field(default_factory=lambda: os.environ.get("DRISHTI_ANTHROPIC_EFFORT", "low"))
     gemini_model: str = field(default_factory=lambda: os.environ.get("DRISHTI_GEMINI_MODEL", "gemini-2.5-flash"))
+    # Live (speech-to-speech) conversations over /live.
+    gemini_live_model: str = field(default_factory=lambda: os.environ.get("DRISHTI_GEMINI_LIVE_MODEL", "gemini-3.1-flash-live-preview"))
+    gemini_live_voice: str = field(default_factory=lambda: os.environ.get("DRISHTI_GEMINI_LIVE_VOICE", "Kore"))
+    live_idle_seconds: float = field(default_factory=lambda: float(os.environ.get("DRISHTI_LIVE_IDLE_SECONDS", "45")))
+    live_max_seconds: float = field(default_factory=lambda: float(os.environ.get("DRISHTI_LIVE_MAX_SECONDS", "600")))
     timezone: str = field(default_factory=lambda: os.environ.get("DRISHTI_TIMEZONE", "Asia/Kolkata"))
     scheduler_interval: float = field(default_factory=lambda: float(os.environ.get("DRISHTI_SCHEDULER_SECONDS", "15")))
     enable_scheduler: bool = field(default_factory=lambda: os.environ.get("DRISHTI_SCHEDULER", "1") != "0")
