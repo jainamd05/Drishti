@@ -10,3 +10,4 @@ __pycache__/
 !.env.example
 brag-output/
 deploy/azure/downloads/
+Pitch_Deck.pdf
