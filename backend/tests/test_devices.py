@@ -113,3 +113,20 @@ def test_device_limit(tmp_path):
         assert c.get("/api/state", headers=hdr(A)).status_code == 200
         assert c.get("/api/state", headers=hdr(B)).status_code == 503
         assert c.get("/api/state", headers=hdr(A)).status_code == 200  # existing device keeps working
+
+
+def test_default_user_creation_survives_a_race():
+    """A new device's first request and its scheduler's first tick can both create the default
+    user at once. Simulate the other thread winning between the check and the insert."""
+    from drishti.db import Database
+    d = Database(":memory:")
+    d.user()  # the "other thread" created the row
+    real_one, calls = d.one, []
+
+    def one_racing(sql, params=()):
+        calls.append(sql)
+        return None if len(calls) == 1 else real_one(sql, params)  # first check misses the row
+
+    d.one = one_racing
+    assert d.user()["id"] == 1
+    d.close()

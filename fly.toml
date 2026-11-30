@@ -9,7 +9,8 @@ primary_region = 'sin'   # Singapore, the closest Fly.io region to India
   DRISHTI_DB = '/data/drishti.db'
   DRISHTI_TIMEZONE = 'Asia/Kolkata'
   # Multi-device mode: every phone/browser gets its own private database in /data/devices.
-  DRISHTI_MAX_DEVICES = '300'
+  # ~0.85 MB per device on top of ~80 MB base, so 150 devices fit comfortably in 256 MB.
+  DRISHTI_MAX_DEVICES = '150'
 
 # Run the multi-device router (drishti.tenants) instead of the single-user app.
 [processes]
@@ -35,6 +36,8 @@ primary_region = 'sin'   # Singapore, the closest Fly.io region to India
     method = 'GET'
     path = '/api/health'
 
+# 256 MB keeps the always-on cost (~$2.95/month in Singapore incl. the 1 GB volume) well inside
+# the Free plan's $5 monthly allowance.
 [[vm]]
   size = 'shared-cpu-1x'
-  memory = '512mb'
+  memory = '256mb'
