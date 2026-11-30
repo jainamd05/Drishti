@@ -40,6 +40,10 @@ class ApiService {
     return Map<String, dynamic>.from(data['reply'] as Map);
   }
 
+  /// Tells the server the user's name, language and comfort choices from onboarding.
+  Future<void> onboard({required String name, required String language, required bool largerText}) =>
+      _post('/api/onboarding', {'name': name, 'language': language, 'larger_text': largerText});
+
   Future<Map<String, dynamic>> confirm(String operationId) => _post('/api/actions/$operationId/confirm', {});
 
   Future<void> cancel(String operationId) => _post('/api/actions/$operationId/cancel', {});

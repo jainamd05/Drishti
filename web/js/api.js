@@ -9,11 +9,18 @@ const listeners = {};
 export function on(type, fn) { (listeners[type] ||= []).push(fn); }
 function emit(type, payload) { (listeners[type] || []).forEach(fn => { try { fn(payload); } catch (e) { console.error(e); } }); }
 
-// Optional access key (server DRISHTI_ACCESS_TOKEN): opened once as ?key=..., then remembered.
+// Access key: on a single-user server it is DRISHTI_ACCESS_TOKEN, opened once as ?key=...; on a
+// multi-device server (drishti.tenants) it is this browser's private device ID. Either way it is
+// remembered. Without one, a long random ID is generated on first visit.
 const KEY_STORE = 'drishti.key';
 (() => {
   const u = new URL(location.href), k = u.searchParams.get('key');
   if (k) { localStorage.setItem(KEY_STORE, k); u.searchParams.delete('key'); history.replaceState(null, '', u.pathname + u.search + u.hash); }
+  if (!localStorage.getItem(KEY_STORE)) {
+    // getRandomValues also works on plain-http LAN addresses, unlike crypto.randomUUID.
+    const bytes = crypto.getRandomValues(new Uint8Array(24));
+    localStorage.setItem(KEY_STORE, 'web-' + Array.from(bytes, b => b.toString(16).padStart(2, '0')).join(''));
+  }
 })();
 const accessKey = () => localStorage.getItem(KEY_STORE) || '';
 

@@ -8,6 +8,12 @@ primary_region = 'sin'   # Singapore, the closest Fly.io region to India
 [env]
   DRISHTI_DB = '/data/drishti.db'
   DRISHTI_TIMEZONE = 'Asia/Kolkata'
+  # Multi-device mode: every phone/browser gets its own private database in /data/devices.
+  DRISHTI_MAX_DEVICES = '300'
+
+# Run the multi-device router (drishti.tenants) instead of the single-user app.
+[processes]
+  app = 'uvicorn drishti.tenants:create_router --factory --host 0.0.0.0 --port 8000'
 
 # SQLite lives on this persistent volume, so data survives restarts and deploys.
 [mounts]
