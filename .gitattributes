@@ -1,0 +1,4 @@
+# Files that run on Linux servers must keep LF line endings.
+*.sh text eol=lf
+deploy/azure/Caddyfile text eol=lf
+deploy/azure/*.yml text eol=lf

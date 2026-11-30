@@ -31,7 +31,18 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       big: _bigText,
       done: true,
     );
-    if (mounted) Navigator.of(context).pushReplacementNamed('/setup');
+    if (state.serverUrl.isEmpty) {
+      if (mounted) Navigator.of(context).pushReplacementNamed('/setup');
+      return;
+    }
+    // Share the onboarding choices with the server so replies use the right name and language.
+    try {
+      await state.api?.onboard(name: _nameCtrl.text.trim(), language: _language, largerText: _bigText);
+    } catch (_) {
+      // Not essential: the app still works, and the settings stay on the phone.
+    }
+    state.refresh();
+    if (mounted) Navigator.of(context).pushReplacementNamed('/home');
   }
 
   @override

@@ -403,8 +403,10 @@ class Database:
         if row is None:
             stamp = now_iso()
             with self.lock:
+                # OR IGNORE: another thread (e.g. a new device's first scheduler tick) may have
+                # created the row between the check above and this insert.
                 self.conn.execute(
-                    "INSERT INTO users (id, name, language, timezone, prefs, created_at, updated_at) VALUES (1, '', 'en', ?, ?, ?, ?)",
+                    "INSERT OR IGNORE INTO users (id, name, language, timezone, prefs, created_at, updated_at) VALUES (1, '', 'en', ?, ?, ?, ?)",
                     (_configured_tz(), json.dumps(default_prefs()), stamp, stamp),
                 )
             row = self.one("SELECT * FROM users WHERE id = 1")
