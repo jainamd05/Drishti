@@ -1,0 +1,49 @@
+# Drishti on a single Azure VM: the app in multi-device mode behind Caddy (automatic HTTPS).
+# Run from this folder:  docker compose up -d --build
+# Needs a .env here (never committed) with GEMINI_API_KEY, DRISHTI_LLM_PROVIDER,
+# DRISHTI_GEMINI_MODEL and DRISHTI_HOST (the VM's DNS name).
+services:
+  drishti:
+    build:
+      context: ../..
+      network: host       # see the MTU note at the bottom
+    # Multi-device router: every phone/browser gets its own private database.
+    command: ["uvicorn", "drishti.tenants:create_router", "--factory", "--host", "0.0.0.0", "--port", "8000"]
+    env_file: .env
+    environment:
+      DRISHTI_DB: /data/drishti.db
+      DRISHTI_TIMEZONE: Asia/Kolkata
+      DRISHTI_MAX_DEVICES: "150"
+    volumes:
+      - drishti-data:/data
+    expose:
+      - "8000"            # reachable only through Caddy, never directly from the internet
+    restart: unless-stopped
+
+  caddy:
+    image: caddy:2
+    ports:
+      - "80:80"           # needed for the HTTPS certificate challenge and redirects
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      DRISHTI_HOST: ${DRISHTI_HOST}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data  # keeps certificates across restarts
+      - caddy-config:/config
+    depends_on:
+      - drishti
+    restart: unless-stopped
+
+volumes:
+  drishti-data:
+  caddy-data:
+  caddy-config:
+
+# Azure's network path drops full-size (1500-byte) packets from Docker's bridge, so TLS
+# handshakes from containers hang (PyPI, Gemini). A 1400-byte MTU fixes it.
+networks:
+  default:
+    driver_opts:
+      com.docker.network.driver.mtu: "1400"

@@ -1,0 +1,6 @@
+# Caddy gets and renews the HTTPS certificate for this host automatically,
+# and passes WebSockets (/ws) through to the app.
+{$DRISHTI_HOST} {
+	encode gzip
+	reverse_proxy drishti:8000
+}

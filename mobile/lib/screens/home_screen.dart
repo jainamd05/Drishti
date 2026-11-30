@@ -222,6 +222,11 @@ class _HomeScreenState extends State<HomeScreen> {
             Text(state.error ?? '', style: const TextStyle(color: AppColors.textSecondary, fontSize: 12), textAlign: TextAlign.center),
             const SizedBox(height: 16),
             ElevatedButton(onPressed: state.refresh, child: const Text('Retry')),
+            if (!state.usingDefaultServer)
+              TextButton(
+                onPressed: state.useDefaultServer,
+                child: const Text('Use Drishti server', style: TextStyle(color: AppColors.accent)),
+              ),
             TextButton(
               onPressed: () => Navigator.of(context).pushNamed('/setup'),
               child: const Text('Change Server', style: TextStyle(color: AppColors.textSecondary)),
