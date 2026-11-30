@@ -16,7 +16,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from . import executor, scheduler, ui_schema
+from . import executor, live, scheduler, ui_schema
 from .agent.orchestrator import run_turn
 from .agent.providers import provider_status
 from .config import settings
@@ -103,6 +103,7 @@ def create_app(db: Database | None = None, *, run_scheduler: bool | None = None,
 
     app = FastAPI(title="Drishti", version="1.0", lifespan=lifespan)
     app.state.db = database
+    app.state.live_connect = None  # tests replace the Gemini Live connection here
     token = settings.access_token if access_token is None else access_token
 
     @app.middleware("http")
@@ -334,6 +335,15 @@ def create_app(db: Database | None = None, *, run_scheduler: bool | None = None,
         finally:
             pump_task.cancel()
             hub.unsubscribe(queue)
+
+    # ---- WebSocket: live speech-to-speech conversation -------------------------
+    @app.websocket("/live")
+    async def live_voice(socket: WebSocket) -> None:
+        if token and not hmac.compare_digest(socket.query_params.get("key", ""), token):
+            await socket.close(code=4401)
+            return
+        await socket.accept()
+        await live.serve(socket, database, app.state.live_connect)
 
     # ---- static web app -------------------------------------------------------
     web = Path(settings.web_dir)
