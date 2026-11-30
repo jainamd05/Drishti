@@ -30,6 +30,7 @@ services:
       DRISHTI_HOST: ${DRISHTI_HOST}
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./downloads:/srv/downloads:ro   # the Android APK, served at /download/
       - caddy-data:/data  # keeps certificates across restarts
       - caddy-config:/config
     depends_on:

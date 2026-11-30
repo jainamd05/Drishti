@@ -1,6 +1,18 @@
-# Caddy gets and renews the HTTPS certificate for this host automatically,
+# Caddy gets and renews the HTTPS certificate for these hosts automatically,
 # and passes WebSockets (/ws) through to the app.
 {$DRISHTI_HOST} {
 	encode gzip
-	reverse_proxy drishti:8000
+
+	# Android app download: https://<host>/download/Drishti.apk
+	# (files live in deploy/azure/downloads on the server; not in git)
+	handle_path /download/* {
+		root * /srv/downloads
+		header /*.apk Content-Type application/vnd.android.package-archive
+		header /*.apk Content-Disposition "attachment; filename=Drishti.apk"
+		file_server
+	}
+
+	handle {
+		reverse_proxy drishti:8000
+	}
 }
